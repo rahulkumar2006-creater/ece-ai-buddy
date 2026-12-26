@@ -8,6 +8,10 @@ dotenv.config();
 const app = express();
 app.use(express.json());
 
+// Latest AI answer for NodeMCU
+let latestAnswer = '';
+let latestAnswerId = 0;
+
 // Gemini AI connection
 if (!process.env.GEMINI_API_KEY) {
   throw new Error('Gemini API key missing. Check .env file.');
@@ -19,7 +23,7 @@ const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY
 });
 
-// Receive question from website
+// Website sends question here
 app.post('/api/ask', async (req, res) => {
   try {
     const question = req.body.question;
@@ -30,15 +34,19 @@ app.post('/api/ask', async (req, res) => {
       });
     }
 
-    // Send question to Gemini
     const response = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
       contents: question
     });
 
-    // Return AI answer to website
+    const answer = response.text || 'No answer received.';
+
+    // Save latest answer for NodeMCU
+    latestAnswer = answer;
+    latestAnswerId++;
+
     res.json({
-      answer: response.text
+      answer: answer
     });
 
   } catch (error) {
@@ -48,6 +56,14 @@ app.post('/api/ask', async (req, res) => {
       error: 'AI request failed. Please try again.'
     });
   }
+});
+
+// NodeMCU gets latest AI answer here
+app.get('/api/device/latest', (req, res) => {
+  res.json({
+    id: latestAnswerId,
+    answer: latestAnswer
+  });
 });
 
 // Start backend server
